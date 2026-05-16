@@ -1,0 +1,498 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
+*{box-sizing:border-box;margin:0;padding:0;}
+body{background:#1a1a2e;display:flex;justify-content:center;align-items:center;min-height:100vh;font-family:'Press Start 2P',monospace;}
+#game{width:480px;background:#1a1a2e;}
+
+/* BATTLE SCENE */
+.battle-scene{width:480px;height:280px;position:relative;overflow:hidden;border-bottom:4px solid #333;}
+
+/* Sky */
+.sky{position:absolute;top:0;left:0;right:0;height:160px;background:#87ceeb;}
+.sky.polluted{background:#b8860b;}
+/* Ground strips */
+.ground-far{position:absolute;top:160px;left:0;right:0;height:30px;background:#8db870;}
+.ground-near{position:absolute;top:190px;left:0;right:0;height:90px;background:#6aaa4a;}
+/* Platform enemy */
+.plat-enemy{position:absolute;top:148px;left:20px;width:180px;height:18px;background:#5a9e3a;border-radius:50%;border-bottom:3px solid #3d7a22;}
+/* Platform player */
+.plat-player{position:absolute;top:196px;right:30px;width:140px;height:16px;background:#7ec850;border-radius:50%;border-bottom:3px solid #5aab3a;}
+
+/* Enemy sprite area */
+.enemy-wrap{position:absolute;top:60px;left:30px;display:flex;flex-direction:column;align-items:center;}
+.enemy-name-tag{background:rgba(0,0,0,0.5);color:#fff;font-size:6px;padding:2px 6px;border-radius:3px;margin-bottom:4px;font-family:'Press Start 2P',monospace;}
+
+/* Enemy SVG planet */
+.enemy-sprite{width:90px;height:90px;}
+.enemy-anim{animation:float 2s ease-in-out infinite;}
+@keyframes float{0%,100%{transform:translateY(0);}50%{transform:translateY(-8px);}}
+.enemy-hit{animation:hit-shake 0.4s;}
+@keyframes hit-shake{0%,100%{transform:translateX(0);}25%{transform:translateX(-8px)rotate(-5deg);}75%{transform:translateX(8px)rotate(5deg);}}
+
+/* Player sprite */
+.player-wrap{position:absolute;top:110px;right:50px;display:flex;flex-direction:column;align-items:center;}
+.player-sprite{width:80px;height:80px;}
+.player-anim{animation:player-idle 1.5s ease-in-out infinite;}
+@keyframes player-idle{0%,100%{transform:scaleY(1);}50%{transform:scaleY(1.04);}}
+.player-attack{animation:attack-lunge 0.5s ease-out;}
+@keyframes attack-lunge{0%{transform:translateX(0);}40%{transform:translateX(-60px);}100%{transform:translateX(0);}}
+
+/* Wind particles */
+.wind-fx{position:absolute;pointer-events:none;display:none;}
+.wind-fx.show{display:block;}
+
+/* BOTTOM UI — pokemon style */
+.battle-ui{background:#1a1a2e;padding:0;}
+
+/* HP boxes — top of UI */
+.hp-boxes{display:grid;grid-template-columns:1fr 1fr;gap:0;border-bottom:3px solid #333;}
+.hp-box{background:#2a2a3e;padding:10px 14px;}
+.hp-box-r{border-left:3px solid #333;}
+.hp-label{font-size:6px;color:#aaa;font-family:'Press Start 2P',monospace;margin-bottom:5px;}
+.hp-name{font-size:7px;color:#fff;font-family:'Press Start 2P',monospace;margin-bottom:6px;}
+.hp-bar-bg{height:8px;background:#444;border-radius:4px;overflow:hidden;}
+.hp-bar{height:100%;border-radius:4px;transition:width 0.5s;}
+.hp-green{background:#48d858;}
+.hp-yellow{background:#f8d030;}
+.hp-red{background:#f04040;}
+.earth-bar{background:linear-gradient(90deg,#48d858,#20c080);}
+.hp-val{font-size:6px;color:#ccc;font-family:'Press Start 2P',monospace;margin-top:4px;}
+
+/* Message box */
+.msg-box{background:#f0f0e8;border:4px solid #333;margin:0;padding:14px 20px;min-height:64px;position:relative;}
+.msg-txt{font-size:8px;color:#1a1a1a;font-family:'Press Start 2P',monospace;line-height:1.8;}
+.msg-cursor{display:inline-block;width:8px;height:8px;background:#1a1a1a;margin-left:4px;animation:blink 0.7s step-end infinite;}
+@keyframes blink{0%,100%{opacity:1;}50%{opacity:0;}}
+
+/* Action menu */
+.action-menu{display:grid;grid-template-columns:1fr 1fr;background:#f0f0e8;border:4px solid #333;border-top:0;}
+.action-btn{padding:12px 8px;font-size:7px;font-family:'Press Start 2P',monospace;color:#1a1a1a;cursor:pointer;background:transparent;border:none;text-align:left;border-right:2px solid #ccc;border-bottom:2px solid #ccc;transition:background 0.1s;line-height:1.8;}
+.action-btn:hover,.action-btn.sel{background:#d0e8f0;}
+.action-btn:disabled{color:#999;cursor:not-allowed;}
+.action-btn:last-child{border-right:none;}
+.action-btn:nth-child(3),.action-btn:nth-child(4){border-bottom:none;}
+.action-btn .skill-ep{font-size:5px;color:#2266cc;display:block;margin-top:3px;}
+.action-btn .skill-locked{font-size:5px;color:#cc2222;display:block;margin-top:3px;}
+
+/* Quiz overlay */
+.quiz-overlay{position:absolute;inset:0;background:rgba(10,10,30,0.97);display:none;flex-direction:column;align-items:center;justify-content:center;padding:20px;z-index:100;}
+.quiz-overlay.open{display:flex;}
+.quiz-inner{width:100%;max-width:440px;}
+.quiz-title{font-size:7px;color:#f8d030;font-family:'Press Start 2P',monospace;margin-bottom:12px;text-align:center;}
+.quiz-q{font-size:7px;color:#fff;font-family:'Press Start 2P',monospace;line-height:2;margin-bottom:16px;text-align:center;}
+.quiz-opts{display:flex;flex-direction:column;gap:8px;}
+.qopt{background:#2a2a3e;border:2px solid #444;color:#fff;font-size:6px;font-family:'Press Start 2P',monospace;padding:10px 14px;cursor:pointer;border-radius:4px;text-align:left;line-height:1.8;}
+.qopt:hover{border-color:#f8d030;background:#3a3a5e;}
+.qopt.correct{border-color:#48d858;background:#0a3020;color:#48d858;}
+.qopt.wrong{border-color:#f04040;background:#300a0a;color:#f04040;}
+.quiz-result{font-size:6px;font-family:'Press Start 2P',monospace;text-align:center;margin-top:12px;line-height:2;color:#f8d030;}
+.quiz-next{background:#f8d030;color:#1a1a1a;border:none;font-size:6px;font-family:'Press Start 2P',monospace;padding:10px 20px;cursor:pointer;margin-top:12px;border-radius:3px;display:none;}
+
+/* Victory/Lose screen */
+.end-overlay{position:absolute;inset:0;background:#0a0a1e;display:none;flex-direction:column;align-items:center;justify-content:center;z-index:200;}
+.end-overlay.open{display:flex;}
+.end-title{font-size:14px;font-family:'Press Start 2P',monospace;margin-bottom:16px;}
+.end-stats{font-size:6px;font-family:'Press Start 2P',monospace;color:#ccc;line-height:2.5;text-align:center;margin-bottom:20px;}
+.end-btn{background:#f8d030;color:#1a1a1a;border:none;font-size:7px;font-family:'Press Start 2P',monospace;padding:12px 24px;cursor:pointer;border-radius:3px;}
+
+/* clouds */
+.cloud{position:absolute;background:#fff;border-radius:50px;opacity:0.8;}
+</style>
+</head>
+<body>
+<div id="game" style="position:relative;">
+
+  <!-- BATTLE SCENE -->
+  <div class="battle-scene" id="scene">
+    <div class="sky" id="sky"></div>
+    <div class="cloud" style="width:80px;height:28px;top:20px;left:40px;"></div>
+    <div class="cloud" style="width:55px;height:20px;top:30px;left:65px;"></div>
+    <div class="cloud" style="width:70px;height:26px;top:18px;right:60px;"></div>
+    <div class="ground-far" id="ground-far"></div>
+    <div class="ground-near"></div>
+    <div class="plat-enemy"></div>
+    <div class="plat-player"></div>
+
+    <!-- Enemy -->
+    <div class="enemy-wrap" id="enemy-wrap">
+      <div class="enemy-name-tag" id="enemy-tag">오염된 지구 Lv.50</div>
+      <svg class="enemy-sprite enemy-anim" id="enemy-svg" viewBox="0 0 90 90">
+        <!-- planet -->
+        <circle cx="45" cy="45" r="38" fill="#5a8a60"/>
+        <ellipse cx="45" cy="45" rx="38" ry="15" fill="none" stroke="#8ad4f0" stroke-width="4" opacity="0.6"/>
+        <!-- pollution clouds -->
+        <ellipse cx="30" cy="28" rx="14" ry="9" fill="#888" id="smog1" opacity="0.85"/>
+        <ellipse cx="50" cy="20" rx="18" ry="10" fill="#777" id="smog2" opacity="0.85"/>
+        <ellipse cx="65" cy="32" rx="12" ry="8" fill="#999" id="smog3" opacity="0.85"/>
+        <ellipse cx="25" cy="50" rx="10" ry="7" fill="#aaa" id="smog4" opacity="0.75"/>
+        <!-- land -->
+        <ellipse cx="45" cy="55" rx="20" ry="12" fill="#3d7a40" opacity="0.8"/>
+        <ellipse cx="28" cy="40" rx="10" ry="8" fill="#3d7a40" opacity="0.7"/>
+      </svg>
+    </div>
+
+    <!-- Player: wind turbine hero -->
+    <div class="player-wrap" id="player-wrap">
+      <svg class="player-sprite player-anim" id="player-svg" viewBox="0 0 80 80">
+        <!-- body -->
+        <rect x="34" y="40" width="12" height="30" rx="3" fill="#90a4ae"/>
+        <!-- base -->
+        <rect x="26" y="68" width="28" height="6" rx="3" fill="#78909c"/>
+        <!-- hub -->
+        <circle cx="40" cy="38" r="5" fill="#cfd8dc" stroke="#90a4ae" stroke-width="1.5"/>
+        <!-- blades group -->
+        <g id="blades" style="transform-origin:40px 38px;">
+          <rect x="38.5" y="12" width="3" height="24" rx="1.5" fill="#eceff1"/>
+          <rect x="38.5" y="12" width="3" height="24" rx="1.5" fill="#eceff1" transform="rotate(120 40 38)"/>
+          <rect x="38.5" y="12" width="3" height="24" rx="1.5" fill="#eceff1" transform="rotate(240 40 38)"/>
+        </g>
+        <!-- face on hub -->
+        <circle cx="39" cy="37" r="1.2" fill="#37474f"/>
+        <circle cx="42" cy="37" r="1.2" fill="#37474f"/>
+        <path d="M38.5 40 Q40 42 41.5 40" stroke="#37474f" stroke-width="1" fill="none"/>
+        <!-- cape -->
+        <path d="M34 44 Q24 56 28 70" stroke="#29b6f6" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+      </svg>
+    </div>
+
+    <!-- Wind FX canvas -->
+    <canvas id="fx-canvas" style="position:absolute;inset:0;pointer-events:none;" width="480" height="280"></canvas>
+  </div>
+
+  <!-- HP BARS -->
+  <div class="hp-boxes">
+    <div class="hp-box">
+      <div class="hp-label">EARTH HP</div>
+      <div class="hp-name" id="enemy-name">오염된 지구</div>
+      <div class="hp-bar-bg"><div class="hp-bar hp-red" id="enemy-hp-bar" style="width:100%"></div></div>
+      <div class="hp-val" id="enemy-hp-val">100 / 100</div>
+    </div>
+    <div class="hp-box hp-box-r">
+      <div class="hp-label">WIND ENERGY</div>
+      <div class="hp-name">바람돌이 Lv.10</div>
+      <div class="hp-bar-bg"><div class="hp-bar earth-bar" id="player-ep-bar" style="width:100%"></div></div>
+      <div class="hp-val" id="player-ep-val">EP 60 / 60</div>
+    </div>
+  </div>
+
+  <!-- MESSAGE BOX -->
+  <div class="msg-box" id="msg-box">
+    <div class="msg-txt" id="msg-txt">바람돌이가 나타났다!<span class="msg-cursor"></span></div>
+  </div>
+
+  <!-- ACTION MENU -->
+  <div class="action-menu" id="action-menu">
+    <button class="action-btn" id="btn-0" onclick="selectSkill(0)">
+      💨 돌풍 베기<span class="skill-ep">EP 10 · 데미지 20</span>
+    </button>
+    <button class="action-btn" id="btn-1" onclick="selectSkill(1)">
+      🌀 터빈 폭풍<span class="skill-ep">EP 20 · 데미지 35</span>
+    </button>
+    <button class="action-btn" id="btn-2" onclick="selectSkill(2)">
+      🌊 해상 돌풍<span class="skill-ep">EP 15 · 데미지 28</span>
+    </button>
+    <button class="action-btn" id="btn-3" onclick="selectSkill(3)">
+      ⚡ 재생 충전<span class="skill-ep">EP 0 · 회복기</span>
+    </button>
+  </div>
+
+  <!-- QUIZ OVERLAY -->
+  <div class="quiz-overlay" id="quiz-overlay">
+    <div class="quiz-inner">
+      <div class="quiz-title">⚡ 에너지 퀴즈! ⚡</div>
+      <div class="quiz-q" id="quiz-q"></div>
+      <div class="quiz-opts" id="quiz-opts"></div>
+      <div class="quiz-result" id="quiz-result"></div>
+      <div style="text-align:center;"><button class="quiz-next" id="quiz-next" onclick="afterQuiz()">계속 →</button></div>
+    </div>
+  </div>
+
+  <!-- END OVERLAY -->
+  <div class="end-overlay" id="end-overlay">
+    <div class="end-title" id="end-title" style="color:#f8d030;">🌍 WIN!</div>
+    <div class="end-stats" id="end-stats"></div>
+    <button class="end-btn" onclick="restartGame()">다시 하기</button>
+  </div>
+
+</div>
+
+<script>
+const SKILLS=[
+  {name:"돌풍 베기",ep:10,dmgMin:18,dmgMax:24,fx:"gust",desc:"돌풍 베기를 사용했다!"},
+  {name:"터빈 폭풍",ep:20,dmgMin:32,dmgMax:40,fx:"tornado",desc:"터빈 폭풍을 사용했다!"},
+  {name:"해상 돌풍",ep:15,dmgMin:25,dmgMax:32,fx:"wave",desc:"해상 돌풍을 사용했다!"},
+  {name:"재생 충전",ep:0,dmgMin:0,dmgMax:0,fx:"charge",desc:"재생 충전! EP를 회복했다!"},
+];
+const QUIZZES=[
+  {q:"풍력 발전이 CO₂를 배출하지\n않는 이유는?",opts:["연료를 태우지 않아서","바람이 깨끗해서","밤에만 가동해서","물을 쓰지 않아서"],ans:0,exp:"연료를 전혀 태우지 않기 때문!"},
+  {q:"해상 풍력이 더 강한 이유는?",opts:["물이 많아서","바람이 강하고 꾸준해서","설치가 쉬워서","싸서"],ans:1,exp:"바다는 장애물 없어 바람이 강해요!"},
+  {q:"터빈 날개가 돌면 생기는\n에너지는?",opts:["열에너지","소리","전기에너지","빛"],ans:2,exp:"운동→회전→발전기→전기에너지!"},
+  {q:"터빈 1기가 줄이는 연간 CO₂는?",opts:["10톤","100톤","1,000톤","1만톤"],ans:2,exp:"약 1,000톤! 나무 5만 그루 효과!"},
+  {q:"다음 중 재생에너지가 아닌 것은?",opts:["풍력","태양광","천연가스","수력"],ans:2,exp:"천연가스는 화석연료예요!"},
+  {q:"풍력의 가장 큰 환경 장점은?",opts:["소음 없음","온실가스 배출 제로","항상 발전","공간 절약"],ans:1,exp:"발전 중 온실가스 전혀 없어요!"},
+];
+
+let state={
+  enemyHp:100,maxHp:100,
+  ep:60,maxEp:60,
+  quizCorrect:0,quizTotal:0,
+  busy:false,
+  pendingSkill:null,
+  quizIdx:0,
+  turn:0,
+};
+
+let bladeDeg=0;
+let animFrame;
+
+function bladeLoop(){
+  bladeDeg=(bladeDeg+2)%360;
+  document.getElementById('blades').setAttribute('transform','rotate('+bladeDeg+',40,38)');
+  animFrame=requestAnimationFrame(bladeLoop);
+}
+bladeLoop();
+
+function setMsg(txt){document.getElementById('msg-txt').innerHTML=txt+'<span class="msg-cursor"></span>';}
+
+function updateBars(){
+  const eHpPct=Math.max(0,Math.round((state.enemyHp/state.maxHp)*100));
+  const bar=document.getElementById('enemy-hp-bar');
+  bar.style.width=eHpPct+'%';
+  bar.className='hp-bar '+(eHpPct>50?'hp-green':eHpPct>20?'hp-yellow':'hp-red');
+  document.getElementById('enemy-hp-val').textContent=Math.max(0,state.enemyHp)+' / '+state.maxHp;
+  const epPct=Math.round((state.ep/state.maxEp)*100);
+  document.getElementById('player-ep-bar').style.width=epPct+'%';
+  document.getElementById('player-ep-val').textContent='EP '+state.ep+' / '+state.maxEp;
+  updatePollution(eHpPct);
+  updateSkillBtns();
+}
+
+function updatePollution(hpPct){
+  const opacity=(hpPct/100)*0.85;
+  ['smog1','smog2','smog3','smog4'].forEach(id=>{
+    const el=document.getElementById(id);
+    if(el) el.setAttribute('opacity',String(opacity));
+  });
+  const sky=document.getElementById('sky');
+  const r=Math.round(135+(120*(hpPct/100)));
+  const g=Math.round(206-(70*(hpPct/100)));
+  const b=Math.round(235-(100*(hpPct/100)));
+  sky.style.background=`rgb(${r},${g},${b})`;
+}
+
+function updateSkillBtns(){
+  SKILLS.forEach((sk,i)=>{
+    const btn=document.getElementById('btn-'+i);
+    if(!btn) return;
+    const locked=state.ep<sk.ep&&sk.ep>0;
+    btn.disabled=state.busy||locked;
+    const epSpan=btn.querySelector('.skill-ep');
+    const lockSpan=btn.querySelector('.skill-locked');
+    if(lockSpan) lockSpan.remove();
+    if(locked){
+      if(epSpan) epSpan.style.color='#cc4444';
+    } else {
+      if(epSpan) epSpan.style.color='#2266cc';
+    }
+  });
+}
+
+function selectSkill(idx){
+  if(state.busy) return;
+  const sk=SKILLS[idx];
+  if(state.ep<sk.ep){setMsg('EP가 부족하다!');return;}
+  state.busy=true;
+  state.pendingSkill=idx;
+  updateSkillBtns();
+  if(sk.fx==='charge'){
+    doCharge();return;
+  }
+  openQuiz();
+}
+
+function openQuiz(){
+  if(state.quizIdx>=QUIZZES.length) state.quizIdx=0;
+  const q=QUIZZES[state.quizIdx];
+  state.quizTotal++;
+  document.getElementById('quiz-q').textContent=q.q;
+  document.getElementById('quiz-result').textContent='';
+  document.getElementById('quiz-next').style.display='none';
+  const opts=document.getElementById('quiz-opts');
+  opts.innerHTML='';
+  q.opts.forEach((o,i)=>{
+    const btn=document.createElement('button');
+    btn.className='qopt';
+    btn.textContent=o;
+    btn.onclick=()=>answerQuiz(i);
+    opts.appendChild(btn);
+  });
+  document.getElementById('quiz-overlay').classList.add('open');
+}
+
+let quizResult=false;
+function answerQuiz(chosen){
+  const q=QUIZZES[state.quizIdx];
+  quizResult=chosen===q.ans;
+  document.querySelectorAll('.qopt').forEach((b,i)=>{
+    b.disabled=true;
+    if(i===q.ans) b.classList.add('correct');
+    else if(i===chosen&&!quizResult) b.classList.add('wrong');
+  });
+  const res=document.getElementById('quiz-result');
+  if(quizResult){
+    state.quizCorrect++;
+    res.style.color='#48d858';
+    res.textContent='정답! ▶ 스킬 해금! '+q.exp;
+  } else {
+    res.style.color='#f04040';
+    res.textContent='틀렸다... 스킬 실패! '+q.exp;
+  }
+  state.quizIdx++;
+  document.getElementById('quiz-next').style.display='inline-block';
+}
+
+function afterQuiz(){
+  document.getElementById('quiz-overlay').classList.remove('open');
+  if(quizResult){
+    executeSkill(state.pendingSkill);
+  } else {
+    setMsg('스킬이 빗나갔다...');
+    state.busy=false;
+    updateSkillBtns();
+  }
+}
+
+function executeSkill(idx){
+  const sk=SKILLS[idx];
+  state.ep=Math.max(0,state.ep-sk.ep);
+  const dmg=Math.round(sk.dmgMin+Math.random()*(sk.dmgMax-sk.dmgMin));
+  setMsg('바람돌이의 '+sk.name+'!');
+  playAttackAnim(sk.fx,()=>{
+    state.enemyHp=Math.max(0,state.enemyHp-dmg);
+    updateBars();
+    setMsg(sk.name+'!\n상대에게 '+dmg+' 데미지!');
+    enemyHit();
+    setTimeout(()=>{
+      if(state.enemyHp<=0){showVictory();return;}
+      enemyTurn();
+    },1200);
+  });
+}
+
+function doCharge(){
+  const gain=Math.round(20+Math.random()*10);
+  state.ep=Math.min(state.maxEp,state.ep+gain);
+  setMsg('재생 충전! EP +'+gain+'!');
+  updateBars();
+  setTimeout(()=>{
+    state.busy=false;
+    updateSkillBtns();
+    enemyTurn();
+  },1200);
+}
+
+function enemyTurn(){
+  const counterDmg=Math.round(3+Math.random()*5);
+  setMsg('오염된 지구의 반격!\n바람돌이에게 EP -'+counterDmg+'!');
+  state.ep=Math.max(0,state.ep-counterDmg);
+  updateBars();
+  setTimeout(()=>{
+    if(state.ep<=0){showLose();return;}
+    setMsg('어떤 스킬을 쓸까?');
+    state.busy=false;
+    updateSkillBtns();
+  },1300);
+}
+
+function enemyHit(){
+  const el=document.getElementById('enemy-wrap');
+  el.style.animation='none';
+  requestAnimationFrame(()=>{el.style.animation='';});
+  const svg=document.getElementById('enemy-svg');
+  svg.classList.remove('enemy-anim');
+  svg.classList.add('enemy-hit');
+  setTimeout(()=>{svg.classList.remove('enemy-hit');svg.classList.add('enemy-anim');},500);
+}
+
+const fxCanvas=document.getElementById('fx-canvas');
+const fxCtx=fxCanvas.getContext('2d');
+let particles=[];
+
+function spawnParticles(type){
+  particles=[];
+  const count=type==='tornado'?30:type==='wave'?20:15;
+  for(let i=0;i<count;i++){
+    const col=type==='wave'?'#4fc3f7':type==='charge'?'#f8d030':'#cfd8dc';
+    particles.push({
+      x:320+Math.random()*40,y:80+Math.random()*80,
+      vx:-(4+Math.random()*6),vy:(Math.random()-0.5)*3,
+      life:1,decay:0.03+Math.random()*0.02,
+      r:3+Math.random()*6,col
+    });
+  }
+}
+
+function animParticles(cb){
+  if(particles.every(p=>p.life<=0)){fxCtx.clearRect(0,0,480,280);cb();return;}
+  fxCtx.clearRect(0,0,480,280);
+  particles.forEach(p=>{
+    if(p.life<=0) return;
+    p.x+=p.vx;p.y+=p.vy;p.life-=p.decay;
+    fxCtx.globalAlpha=Math.max(0,p.life);
+    fxCtx.fillStyle=p.col;
+    fxCtx.beginPath();fxCtx.arc(p.x,p.y,p.r,0,Math.PI*2);fxCtx.fill();
+  });
+  fxCtx.globalAlpha=1;
+  requestAnimationFrame(()=>animParticles(cb));
+}
+
+function playAttackAnim(type,cb){
+  const player=document.getElementById('player-svg');
+  player.style.animation='none';
+  player.classList.add('player-attack');
+  spawnParticles(type);
+  animParticles(cb);
+  setTimeout(()=>{player.classList.remove('player-attack');player.style.animation='';},500);
+}
+
+function showVictory(){
+  cancelAnimationFrame(animFrame);
+  const el=document.getElementById('end-overlay');
+  el.classList.add('open');
+  document.getElementById('end-title').style.color='#48d858';
+  document.getElementById('end-title').textContent='🌍 지구를 구했다!';
+  document.getElementById('end-stats').innerHTML=
+    '퀴즈 정답: '+state.quizCorrect+' / '+state.quizTotal+'\n'+
+    '남은 EP: '+state.ep+' / '+state.maxEp+'\n\n'+
+    '풍력 에너지의 힘으로\n지구의 오염을 물리쳤다!';
+}
+
+function showLose(){
+  const el=document.getElementById('end-overlay');
+  el.classList.add('open');
+  document.getElementById('end-title').style.color='#f04040';
+  document.getElementById('end-title').textContent='💨 에너지 소진...';
+  document.getElementById('end-stats').innerHTML=
+    '퀴즈 정답: '+state.quizCorrect+' / '+state.quizTotal+'\n'+
+    '남은 적 HP: '+state.enemyHp+'\n\n'+
+    '더 많은 퀴즈를 맞춰서\n다시 도전하자!';
+}
+
+function restartGame(){
+  state={enemyHp:100,maxHp:100,ep:60,maxEp:60,quizCorrect:0,quizTotal:0,busy:false,pendingSkill:null,quizIdx:0,turn:0};
+  document.getElementById('end-overlay').classList.remove('open');
+  updateBars();
+  setMsg('바람돌이가 나타났다!');
+  bladeLoop();
+}
+
+updateBars();
+setMsg('바람돌이가 나타났다!');
+</script>
+</body>
+</html>
